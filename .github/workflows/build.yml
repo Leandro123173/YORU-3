@@ -1,0 +1,47 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descomprimir el zip
+        run: |
+          mkdir -p src
+          unzip -q ./*.zip -d src
+          # entra a la carpeta interna (donde está gradlew)
+          PROJ=$(dirname "$(find src -name gradlew -not -path '*/node_modules/*' | head -n1)")
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: temurin
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Crear debug.keystore
+        run: |
+          mkdir -p ~/.android
+          keytool -genkey -v -keystore ~/.android/debug.keystore \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Compilar APK universal (FOSS debug)
+        working-directory: ${{ env.PROJ }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --console=plain assembleUniversalFossDebug --warning-mode summary
+
+      - name: Subir APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yoru-Music-APK
+          path: ${{ env.PROJ }}/app/build/outputs/apk/**/*.apk
